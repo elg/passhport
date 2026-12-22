@@ -19,6 +19,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 ### Security
 
 - **A new user could get the accesses of a deleted one** (3.0.0 is affected), **with SQLite only**, the default database: the deletion left links behind, and SQLite gives the id of the last created user to the next one once it is deleted. Same for targets and groups. The update removes the links left by the old deletions; check the accesses of the users created just after a deletion.
+- **SSH keys left in `authorized_keys` without their user** (old backup restored, line added by hand) opened the next account created with the same name. They are now removed when a user is created, renamed or deleted.
 - **PostgreSQL is not affected by this**, but it refused these deletions: the SSH key was removed, the user stayed in the database with their accesses. Check the list of the users, and delete again the ones who should be gone.
 - **Superadmin rights:** each change is written in the log of passhportd and notified.
 - **passhweb: wrong passwords are limited:** 10 failures by login and address, then 15 minutes of wait.

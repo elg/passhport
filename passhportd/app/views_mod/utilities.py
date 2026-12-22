@@ -407,6 +407,31 @@ def remove_sshkey_lines(sshkeys):
     return removed
 
 
+def remove_user_lines(name):
+    """Remove every PaSSHport line of this user name, whatever the key. The
+       lines only give the name: one left without its user (old backup, line
+       added by hand...) would open the next account with the same name.
+       Return the number of removed lines or an error response."""
+    prefixes = (authorized_keys_prefix(name),
+                authorized_keys_prefix(name + " " + GRACE_KEY))
+    try:
+        with authorized_keys_lock():
+            with open(config.SSH_KEY_FILE, encoding="utf8") as f:
+                lines = f.read().splitlines()
+            kept = [line for line in lines
+                    if not line[len(AUTHORIZED_KEYS_OPTIONS)
+                                if line.startswith(AUTHORIZED_KEYS_OPTIONS)
+                                else 0:].startswith(prefixes)]
+            if len(kept) < len(lines):
+                save_authorized_keys("".join(line + "\n" for line in kept))
+    except FileNotFoundError:
+        return 0
+    except IOError:
+        return response('ERROR: cannot write in the file ' + \
+                        '"authorized_keys"', 500)
+    return len(lines) - len(kept)
+
+
 def write_authorized_keys(name, sshkey, mfa_method="none"):
     """Add the SSH key in authorize_keys with passhport call"""
     try:
