@@ -58,8 +58,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ## [4.0.0] - 2026-12-21
 
-This version introduces AI-assisted development: since 2026, PaSSHport is developed with the
-help of AI coding assistants. Every change is reviewed and tested by the maintainers.
+Since 2026, PaSSHport is co-developed with AI.
 
 Major version: it contains breaking changes. Changes since 3.0.0.
 
