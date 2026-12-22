@@ -91,6 +91,12 @@ script -q --timing="${FILELOG}.timing" "${FILELOG}" -c "ssh -t -p $(quote "${POR
 ###### CALL PASSHPORTD TO END SESSION ######
 call_passhportd "connection/ssh/endsession/${PID}"
 call_passhportd "target/changepassword/${TARGETNAME}"
+# New SSH key for this target. The user doesn't wait for it: --fork gives it its
+# own session before it returns ("&" is killed when the terminal closes)
+setsid --fork "${PYTHONBIN}" \
+    "${PASSHHOMEDIR}/passhport/tools/bin/passhportd-call" \
+    --url "${URL}" --cert "${CERT}" "target/rotatekey/${TARGETNAME}" \
+    < /dev/null &> /dev/null
 
 # Launch PaSSHport with the same user after the connection
 # If it's a direct connection, we don't connect again

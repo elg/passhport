@@ -395,4 +395,13 @@ done
 
 install
 
+# Rescue key of the targets: shown once, to save offline. Needs a terminal.
+RESCUE_KEY=/home/passhport/passhport/tools/bin/passhport-rescue-key.sh
+if [ "${INTERACTIVE}" = "1" ] && [ -t 0 ] && [ -t 1 ] && [ -x "${RESCUE_KEY}" ]
+then
+  "${RESCUE_KEY}" || true
+else
+  echo "One SSH key per target: create the rescue key with ${RESCUE_KEY}"
+fi
+
 

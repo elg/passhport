@@ -287,6 +287,25 @@ then
     fi
 fi
 
+# --- targets: dedicated SSH keys and rescue key ------------------------------
+if [ -s "${HOME_DIR:-/home/passhport}/.ssh/rescue.pub" ]
+then
+    DONE+=("targets: rescue key present, each target gets its own SSH key")
+else
+    echo
+    explain "PaSSHport can give each target its own SSH key, and change it at the end of"
+    explain "each session: a stolen key of the bastion no longer opens every target."
+    explain "It first needs a RESCUE KEY, shown once, to save OFFLINE: it is your only way"
+    explain "to the targets if PaSSHport is lost. Nothing changes on the targets without it."
+    if ask "Create the rescue key now (have your password manager ready)? [y/N]" n && \
+       "${CODE}/tools/bin/passhport-rescue-key.sh" < /dev/tty
+    then
+        DONE+=("targets: rescue key created. Each target gets its own SSH key at the end of its next session (passhweb, Administration, to stop it)")
+    else
+        ADVICE+=("targets: they all share the key of the bastion. For one key per target, create the rescue key: ${SUDO}${CODE}/tools/bin/passhport-rescue-key.sh${AS_ROOT}")
+    fi
+fi
+
 # --- sshd: no forwarding for the passhport account ---------------------------
 if command -v sshd >/dev/null
 then
