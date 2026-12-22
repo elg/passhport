@@ -128,7 +128,7 @@ def get_element(element, name):
 
 def addrmelt(obj, elt, operation, data, author = None):
     """Remove or add an element from an object on passhportd via API""" 
-    return post(obj + "/" + operation + elt, data, author)
+    return post(obj + "/" + operation + elt, data, author, errors=True)
 
 
 def listeltlink(element, data):

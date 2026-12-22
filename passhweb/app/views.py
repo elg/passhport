@@ -155,7 +155,7 @@ def internalError(error):
         userid = ""
     return render_template('pages/500.html',
                            pagename = "500",
-                           userid = userid)
+                           userid = userid), 500
 
 
 @app.errorhandler(404)
@@ -166,7 +166,7 @@ def pageNotFound(error):
         userid = ""
     return render_template('pages/404.html',
                            pagename = "404",
-                           userid = userid)
+                           userid = userid), 404
 
 
 @app.route('/logout')
@@ -710,7 +710,10 @@ def rm_todel(act, element, todel):
             return "Not allowed", 403, \
                    {"content-type": "text/plain; charset=utf-8"}
 
-    return rf.addrmelt(element, todel, act, request.form, current_user.id)
+    result = rf.addrmelt(element, todel, act, request.form, current_user.id)
+    ok = str(result).startswith("OK")
+    return result or "ERROR: passhportd doesn't answer", 200 if ok else 400, \
+           {"content-type": "text/plain; charset=utf-8"}
 
 
 @app.route('/ajax/access/<element>/<name>')
