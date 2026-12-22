@@ -106,6 +106,8 @@ def bastion(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "TARGET_KEY_DIR", str(tmp_path / "keys"))
     monkeypatch.setattr(config, "TARGET_KEY_ROTATION", True)
     monkeypatch.setattr(config, "TARGET_KEY_DAYS", 0) # at each session
+    pauses = []
+    monkeypatch.setattr(keys.time, "sleep", pauses.append)
     return public, rescue
 
 
@@ -428,6 +430,17 @@ def test_old_snapshot(client, server, bastion):
     server.set("ssh-ed25519 AAAA x\n")
     before = active().id
     assert restore(client, "find")[0] == 417 and active().id == before
+
+
+def test_the_target_never_bans_the_bastion(client, server):
+    """Several keys by connection, and few failed connections"""
+    create(client)
+    for _ in range(12):
+        rotate(client)
+    server.set("ssh-ed25519 AAAA x\n")
+    server.calls.clear()
+    assert restore(client, "find")[0] == 417
+    assert [c.count("-i") for c in server.calls] == [5, 5, 2, 1]
 
 
 def test_choose_a_key(client, server):

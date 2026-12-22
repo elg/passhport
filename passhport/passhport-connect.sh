@@ -15,7 +15,8 @@ EXPIRES_AT="${10}"
 # Given back to PaSSHport after the connection (see ui_utils/mfa.py)
 ORIGIN="${11}"
 export EXPIRES_AT
-OPTIONS="-C -o ControlMaster=auto -o ControlPersist=60s -o ControlPath=/tmp/socket-%u-to-%r@%h:%p"
+CONTROLPATH="/tmp/socket-%u-to-%r@%h:%p"
+OPTIONS="-C -o ControlMaster=auto -o ControlPersist=60s -o ControlPath=${CONTROLPATH}"
 KEEPCONNECT="$(grep '^KEEPCONNECT[[:space:]]=[[:space:]]True$' /etc/passhport/passhport.ini | wc -l)"
 PASSHHOMEDIR="/home/passhport"
 PYTHONBIN="${PASSHHOMEDIR}/passhport-run-env/bin/python3"
@@ -93,10 +94,9 @@ call_passhportd "connection/ssh/endsession/${PID}"
 call_passhportd "target/changepassword/${TARGETNAME}"
 # New SSH key for this target. The user doesn't wait for it: --fork gives it its
 # own session before it returns ("&" is killed when the terminal closes)
-setsid --fork "${PYTHONBIN}" \
-    "${PASSHHOMEDIR}/passhport/tools/bin/passhportd-call" \
-    --url "${URL}" --cert "${CERT}" "target/rotatekey/${TARGETNAME}" \
-    < /dev/null &> /dev/null
+setsid --fork /bin/bash "${PASSHHOMEDIR}/passhport/passhport/passhport-targetkey.sh" \
+    "${URL}" "${CERT}" "${TARGETNAME}" "${PORT}" "${LOGIN}" "${TARGET}" \
+    "${CONTROLPATH}" < /dev/null &> /dev/null
 
 # Launch PaSSHport with the same user after the connection
 # If it's a direct connection, we don't connect again

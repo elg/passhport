@@ -118,6 +118,12 @@ create_python_venv()
   echo -e "${BLUE}Installing mandatory packages in a new python3 venv...${NC}"
   ${PASSHPORTDO} "python3 -m venv passhport-run-env"
   ${PASSHPORTDO} "/home/passhport/passhport-run-env/bin/pip install -r /home/passhport/passhport/requirements.txt"
+  # Key which encrypts the TOTP secrets (MFA with a phone)
+  if [ ! -e /etc/passhport/mfa.key ]
+  then
+    ( umask 077; /home/passhport/passhport-run-env/bin/python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())" > /etc/passhport/mfa.key )
+    chown passhport:passhport /etc/passhport/mfa.key
+  fi
   ${PASSHPORTDO} "/home/passhport/passhport-run-env/bin/pip install psycopg2 psycopg2-binary flask_login flask_wtf requests"
   echo
 }

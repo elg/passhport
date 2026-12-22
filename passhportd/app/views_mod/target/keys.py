@@ -20,6 +20,7 @@ import os
 import re
 import shlex
 import subprocess
+import time
 from datetime import datetime, timedelta
 
 from cryptography.hazmat.primitives import serialization
@@ -43,6 +44,10 @@ SETTING = "target_key_rotation"
 OLD_KEPT = 24          # in the database, for the snapshots of the targets
 OLD_OFFERED = 2        # tried at each connection (sshd stops after 6 keys)
 TIMEOUT = 30
+# sshd accepts 6 keys by connection, and refuses for a while an address which
+# fails too often (OpenSSH >= 9.8: 5 seconds by failure, from 15 seconds)
+KEYS_BY_TRY = 5
+PAUSE = 6
 OK = "PASSHPORT-OK"
 FILE = '"$HOME/.ssh/authorized_keys"'
 ACCEPTED = re.compile(r"Server accepts key: .*(SHA256:[A-Za-z0-9+/]+)")
@@ -418,15 +423,22 @@ def use_key(t, key):
 
 
 def find_key(t):
-    """Try each known key alone, the last one first. Return the one the target
+    """Try the known keys, the last ones first. Return the one the target
        accepts, "bastion" for the key of the bastion, or None"""
     keys = sorted(target_keys(t), key=lambda k: -k.id)
-    for k in keys:
-        if run(t, ["-o", "IdentitiesOnly=yes", "-i", key_file(k)],
-               "echo " + OK)[1] == fingerprint(k.publickey.split()[1]):
-            return k
-    default = [arg for path in bastion_keys() for arg in ("-i", path)]
-    return "bastion" if run(t, default, "echo " + OK)[1] else None
+    batches = [[key_file(k) for k in keys[i:i + KEYS_BY_TRY]]
+               for i in range(0, len(keys), KEYS_BY_TRY)] + [bastion_keys()]
+    for number, paths in enumerate(batches):
+        if number:
+            time.sleep(PAUSE)
+        used = run(t, ["-o", "IdentitiesOnly=yes"] +
+                   [arg for path in paths for arg in ("-i", path)],
+                   "echo " + OK)[1]
+        if used:
+            return ([k for k in keys
+                     if fingerprint(k.publickey.split()[1]) == used]
+                    or ["bastion"])[0]
+    return None
 
 
 @app.route("/api/targetkeys/<name>", methods=["GET", "POST"])

@@ -15,6 +15,10 @@ session, PaSSHport:
 2. opens a real connection with it;
 3. removes the previous key: the first time, the one of the bastion.
 
+No key at all on a new target? If a user can log in with a password, PaSSHport uses their connection to put
+its key there at the end of the session, then goes on with the steps above. The other users of this target
+then don't need the password any more.
+
 It does the same later, at the end of a session, when the key is older than 30 days.
 
 If a step fails, the previous key stays and works. The reason is shown on the page of the target. The keys
