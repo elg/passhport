@@ -409,6 +409,12 @@ done
 
 install
 
+echo
+echo "Each new user chooses a second factor (phone or security key) at their first connection."
+echo -e "\033[1mAccount used by a script (backup, deployment...)?\033[0m It can't choose: create it with --mfa=none"
+echo "  passhport-admin user create <name> \"<ssh key>\" --mfa=none"
+echo "or, if it already exists: passhport-admin user edit <name> --newmfa=none"
+echo
 # Rescue key of the targets: shown once, to save offline. Needs a terminal.
 RESCUE_KEY=/home/passhport/passhport/tools/bin/passhport-rescue-key.sh
 if [ "${INTERACTIVE}" = "1" ] && [ -t 0 ] && [ -t 1 ] && [ -x "${RESCUE_KEY}" ]
