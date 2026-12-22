@@ -61,3 +61,32 @@ def test_target_form(client, state):
     page = client.get("/edit/target").data.decode()
     box = page[page.index('name="changekey"') - 80:][:160]
     assert "checked" in box
+
+
+def test_previous_keys(client, api, monkeypatch):
+    get, posts = rf.get, []
+    old = [{"id": 3, "status": "active", "created": "2026-12-22 11:31",
+            "fingerprint": "SHA256:a"},
+           {"id": 2, "status": "old", "created": "2026-11-20 09:00",
+            "fingerprint": "SHA256:b"}]
+    monkeypatch.setattr(rf, "get", lambda path: json.dumps(old)
+                        if path == "api/targetkeys/web01" else get(path))
+
+    def post(path, data, author=None, errors=False):
+        posts.append((path, data))
+        return "OK: works" if data["key"] == "find" else "ERROR: no such key"
+    monkeypatch.setattr(rf, "post", post)
+    login(client, "admin")
+    page = client.get("/edit/target/web01").data.decode()
+    assert 'data-key="find"' in page and 'data-key="2"' in page
+    assert 'data-key="3"' not in page # in use
+    assert client.post("/ajax/targetkeys/web01", data={"key": "find"}
+                       ).status_code == 200
+    r = client.post("/ajax/targetkeys/web01", data={"key": "9"})
+    assert r.status_code == 400 and b"no such key" in r.data
+    assert posts[0] == ("api/targetkeys/web01", {"key": "find"})
+    login(client, "mgr")
+    assert "targetkeyuse" not in client.get("/edit/target/web01"
+                                            ).data.decode()
+    assert client.post("/ajax/targetkeys/web01", data={"key": "find"}
+                       ).status_code == 403

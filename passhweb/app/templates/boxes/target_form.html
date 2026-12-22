@@ -110,9 +110,9 @@
                 </span></div>
             </div>
             <br>
-            <div class="input-group" data-toggle="tooltip" title="This target gets its own SSH key, replaced after every interactive session. The previous key is only removed once the new one is tested. See Administration for the global setting.">
+            <div class="input-group" data-toggle="tooltip" title="This target gets its own SSH key, replaced regularly at the end of a session. The previous key is only removed once the new one is tested. See Administration for the global setting.">
                 <div class="input-group-prepend"><span class="input-group-text" id="changekey"><i class="fa fa-key"></i></span></div>
-                <span class="form-control">Change the SSH key after every session</span>
+                <span class="form-control">Change the SSH key regularly</span>
                 <div class="input-group-prepend"><span class="input-group-text">
                 {% set changekey = "False" != (elt[0]['Change key'] | string) if elt else True %}
                 {% if superadmin %}

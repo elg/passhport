@@ -293,8 +293,8 @@ then
     DONE+=("targets: rescue key present, each target gets its own SSH key")
 else
     echo
-    explain "PaSSHport can give each target its own SSH key, and change it at the end of"
-    explain "each session: a stolen key of the bastion no longer opens every target."
+    explain "PaSSHport can give each target its own SSH key, and change it every month, at"
+    explain "the end of a session: a stolen key of the bastion no longer opens every target."
     explain "It first needs a RESCUE KEY, shown once, to save OFFLINE: it is your only way"
     explain "to the targets if PaSSHport is lost. Nothing changes on the targets without it."
     if ask "Create the rescue key now (have your password manager ready)? [y/N]" n && \

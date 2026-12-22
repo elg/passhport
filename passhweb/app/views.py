@@ -536,12 +536,19 @@ def edit_element(element, name):
             # Set target type for select2 field
             targettype = elt[0]["Target type"]
             form = f.TargetForm(targettype = targettype)
+        try:
+            oldkeys = json.loads(rf.get("api/targetkeys/" +
+                                        quote(name, safe=""))) \
+                      if element == "target" and is_superadmin() else []
+        except (TypeError, ValueError):
+            oldkeys = []
         return render_template('pages/' + element + '.html',
                                pagename = name,
                                userid = current_user.id, 
                                form = form,
                                me = name == current_user.id,
                                elt = elt,
+                               oldkeys = oldkeys,
                                superadmin =  is_superadmin(),
                                manager = is_manager(element, name),
                                managesomething = is_manager(),
@@ -776,6 +783,21 @@ def asshkey(action, name):
                      errors=True)
     ok = str(result).startswith("OK")
     return result or "ERROR: see the passhportd logs", 200 if ok else 400, \
+           {"content-type": "text/plain; charset=utf-8"}
+
+
+@app.route('/ajax/targetkeys/<name>', methods=["POST"])
+@login_required
+def atargetkey(name):
+    """Use a previous SSH key of a target again (restored from a snapshot)"""
+    if not is_superadmin():
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    result = rf.post("api/targetkeys/" + quote(name, safe=""),
+                     {"key": request.form.get("key", "")}, current_user.id,
+                     errors=True)
+    ok = str(result).startswith("OK")
+    return result or "ERROR: passhportd doesn't answer", 200 if ok else 400, \
            {"content-type": "text/plain; charset=utf-8"}
 
 

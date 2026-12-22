@@ -1,11 +1,14 @@
 # -*-coding:Utf-8 -*-
-"""Dedicated SSH key of each target, changed at the end of the sessions.
+"""Dedicated SSH key of each target, changed every TARGET_KEY_DAYS days.
 
 The key of the bastion (~passhport/.ssh/id_*) only opens the new targets. At
 the end of the first session PaSSHport adds a key for this target only, tests
-a real connection with it, then removes the key of the bastion. The next
-sessions replace the dedicated key the same way. A key is never removed
-before the next one is tested.
+a real connection with it, then removes the key of the bastion. Later, the
+end of a session replaces the dedicated key the same way when it is too old. A
+key is never removed before the next one is tested.
+
+The previous keys are kept in the database: a target restored from a snapshot
+only accepts the key of that time.
 
 The rescue key (tools/bin/passhport-rescue-key.sh) is added too: its private
 part is not on the bastion. Without it nothing is changed on the targets: an
@@ -37,11 +40,13 @@ from app.models_mod.targetkey import Setting, Targetkey
 from .. import utilities as utils
 
 SETTING = "target_key_rotation"
-OLD_KEPT = 2           # a target restored from a snapshot still opens
+OLD_KEPT = 24          # in the database, for the snapshots of the targets
+OLD_OFFERED = 2        # tried at each connection (sshd stops after 6 keys)
 TIMEOUT = 30
 OK = "PASSHPORT-OK"
 FILE = '"$HOME/.ssh/authorized_keys"'
 ACCEPTED = re.compile(r"Server accepts key: .*(SHA256:[A-Za-z0-9+/]+)")
+HOSTKEY = re.compile(r"Server host key: \S+ (SHA256:[A-Za-z0-9+/]+)")
 KEY = re.compile(r"(?:^|\s)((?:sk-)?(?:ssh|ecdsa)-[A-Za-z0-9@.-]+)\s+"
                  r"([A-Za-z0-9+/]+={0,2})(?=\s|$)")
 DEFAULT_KEYS = ("id_rsa", "id_ecdsa", "id_ed25519")
@@ -149,7 +154,12 @@ def identity_options(t):
     """ssh options to open this target with its own keys, [] if it has none:
        nothing changes for it. The key of the bastion stays the last choice
        (target installed again, authorized_keys written by another tool)."""
-    keys = target_keys(t)[:3]
+    keys = target_keys(t)[:1 + OLD_OFFERED]
+    if not keys:
+        # Same account as another target, under another name: the key of the
+        # bastion may already be removed there
+        keys = [k for k in (active_key(o) for o in same_account(t, True))
+                if k][:1 + OLD_OFFERED]
     if not keys:
         return []
     paths = [key_file(k) for k in keys]
@@ -169,11 +179,66 @@ def root_identity_options(t):
     return []
 
 
-def same_server(t):
-    return [o for o in Target.query.filter(
-                Target.id != t.id,
-                db.func.lower(Target.hostname) == t.hostname.lower()).all()
-            if o.show_targettype() == "ssh"]
+def active_key(t):
+    return Targetkey.query.filter_by(target_id=t.id, status="active").first()
+
+
+def host_fingerprints(t, scan=False):
+    """Fingerprints of the server behind this target, whatever its name: seen
+       at the last key change, known by ssh, or asked to the server (scan)"""
+    if t.hostkey:
+        return {t.hostkey}
+    port = str(t.show_port())
+    name = t.hostname if port == "22" else "[" + t.hostname + "]:" + port
+    commands = [["ssh-keygen", "-F", name, "-f",
+                 os.path.join(ssh_dir(), "known_hosts")]]
+    if scan:
+        commands.append(["ssh-keyscan", "-T", "3", "-p", port, "--",
+                         t.hostname])
+    for command in commands:
+        try:
+            out = subprocess.run(command, capture_output=True, timeout=10,
+                                 stdin=subprocess.DEVNULL).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        found = set()
+        for line in out.decode("utf-8", "replace").splitlines():
+            key = KEY.search(line)
+            if key and not line.startswith("#"):
+                try:
+                    found.add(fingerprint(key.group(2)))
+                except ValueError:
+                    pass
+        if found:
+            return found
+    return set()
+
+
+def same_server(t, scan=False):
+    """Other targets on the same server: same host name, or same host key"""
+    others = [o for o in Target.query.filter(Target.id != t.id).order_by(
+                  Target.id).all() if o.show_targettype() == "ssh"]
+    named = [o for o in others if o.hostname.lower() == t.hostname.lower()]
+    # Nothing to compare: don't ask the server for its key
+    unnamed = [o for o in others if o not in named and
+               (o.show_login() == t.show_login() or t.show_login() == "root"
+                or o.show_login() == "root")]
+    if not unnamed:
+        return named
+    mine = host_fingerprints(t, scan)
+    return named + [o for o in unnamed if mine & host_fingerprints(o)]
+
+
+def same_account(t, scan=False):
+    """Other targets which open the same account of the same server. Only the
+       ones with their own key matter when scan is asked."""
+    if scan and not Targetkey.query.join(
+            Target, Target.id == Targetkey.target_id).filter(
+            Target.id != t.id, Targetkey.status == "active",
+            db.func.coalesce(Target.login, "root") == t.show_login()).first():
+        return []
+    return [o for o in same_server(t, scan)
+            if o.show_login() == t.show_login()]
 
 
 def bastion_key_needed(t):
@@ -181,9 +246,7 @@ def bastion_key_needed(t):
        authorized_keys: another target without its own key yet, or the
        password change of another login, done as root"""
     for other in same_server(t):
-        if other.show_login() == t.show_login() and not \
-           Targetkey.query.filter_by(target_id=other.id,
-                                     status="active").first():
+        if other.show_login() == t.show_login() and not active_key(other):
             return True
         if t.show_login() == "root" and other.show_login() != "root" and \
            other.show_changepwd():
@@ -205,7 +268,10 @@ def run(t, identities, command, stdin=""):
                            timeout=TIMEOUT)
     except (OSError, subprocess.TimeoutExpired):
         return None, None
-    accepted = ACCEPTED.findall(p.stderr.decode("utf-8", "replace"))
+    log = p.stderr.decode("utf-8", "replace")
+    accepted = ACCEPTED.findall(log)
+    if accepted and HOSTKEY.search(log):
+        t.hostkey = HOSTKEY.search(log).group(1)
     out = p.stdout.decode("utf-8", "surrogateescape")
     if p.returncode != 0 or OK + "\n" not in out:
         return None, accepted[-1] if accepted else None
@@ -287,8 +353,11 @@ def rotate(t):
     own = [k.publickey.split()[1] for k in olds]
     gone = [b for b in own if b in content]
     if not bastion_key_needed(t):
+        # Never the key of another target on the same account
+        others = [k.publickey.split()[1] for k in Targetkey.query.filter(
+                  Targetkey.target_id != t.id).all()]
         gone = gone + [b for b in set([used_blob] + bastion_blobs())
-                       if b in content and b not in own and
+                       if b in content and b not in own + others and
                        b != rescue.split()[1]]
     for k in sorted(olds, key=lambda k: -k.id)[OLD_KEPT:]:
         remove_file(k.id)
@@ -306,6 +375,11 @@ def rotate_if_needed(t):
         return "Key unchanged"
     if rescue_key() is None:
         return "Key unchanged: no rescue key"
+    key = active_key(t)
+    if key and not t.keyerror and key.created_at > \
+       datetime.now() - timedelta(days=config.TARGET_KEY_DAYS):
+        return "Key unchanged: less than " + str(config.TARGET_KEY_DAYS) + \
+               " days old"
 
     os.makedirs(config.TARGET_KEY_DIR, mode=0o700, exist_ok=True)
     with open(os.path.join(config.TARGET_KEY_DIR, str(t.id) + ".lock"),
@@ -333,6 +407,74 @@ def rotate_if_needed(t):
             app.logger.error("TARGETKEY error target=" + name + " " + str(e))
         res = utils.db_commit()
         return message if res is True else "Key: database error"
+
+
+# Previous keys (target restored from a snapshot) #############################
+def use_key(t, key):
+    """This key becomes the one of the target"""
+    for k in target_keys(t):
+        k.status = "active" if k.id == key.id else "old"
+    t.keyerror = ""
+
+
+def find_key(t):
+    """Try each known key alone, the last one first. Return the one the target
+       accepts, "bastion" for the key of the bastion, or None"""
+    keys = sorted(target_keys(t), key=lambda k: -k.id)
+    for k in keys:
+        if run(t, ["-o", "IdentitiesOnly=yes", "-i", key_file(k)],
+               "echo " + OK)[1] == fingerprint(k.publickey.split()[1]):
+            return k
+    default = [arg for path in bastion_keys() for arg in ("-i", path)]
+    return "bastion" if run(t, default, "echo " + OK)[1] else None
+
+
+@app.route("/api/targetkeys/<name>", methods=["GET", "POST"])
+def api_target_keys(name):
+    """GET: the known keys of a target (never the private part). POST
+       key=<id>: use this one again. key=find: the one the target accepts"""
+    t = Target.query.filter_by(name=name).first()
+    if t is None:
+        return utils.response('ERROR: No target with the name "' + name +
+                              '" in the database.', 417)
+    if request.method == "GET":
+        return json.dumps([{
+            "id": k.id, "status": k.status,
+            "created": k.created_at.strftime("%Y-%m-%d %H:%M"),
+            "fingerprint": fingerprint(k.publickey.split()[1])}
+            for k in target_keys(t)]), 200, \
+            {"content-type": "application/json"}
+
+    asked = request.form.get("key", "")
+    if asked == "find":
+        key = find_key(t)
+        if key is None:
+            return utils.response("ERROR: the target refuses every known " +
+                                  "key, or can't be reached. Use the rescue " +
+                                  "key.", 417)
+        if key == "bastion":
+            # Its old keys don't open it: start again from the first step
+            for k in target_keys(t):
+                k.status = "old"
+            message = "the key of the bastion works, it is used again"
+        else:
+            use_key(t, key)
+            message = "the key of " + \
+                      key.created_at.strftime("%Y-%m-%d %H:%M") + \
+                      " works, it is used again"
+    else:
+        key = [k for k in target_keys(t) if str(k.id) == asked]
+        if not key:
+            return utils.response("ERROR: no such key for this target", 417)
+        use_key(t, key[0])
+        message = "the key of " + \
+                  key[0].created_at.strftime("%Y-%m-%d %H:%M") + \
+                  " is used again"
+    res = utils.db_commit()
+    if res is not True:
+        return res
+    app.logger.warning("TARGETKEY restored target=" + t.name + ": " + message)
+    return utils.response("OK: " + message, 200)
 
 
 # API #########################################################################
@@ -366,7 +508,8 @@ def api_targetkeys():
     own = set(k.target_id for k in Targetkey.query.filter_by(
               status="active").all())
     return json.dumps({
-        "enabled": rotation_enabled(), "rescue": rescue_key() is not None,
+        "enabled": rotation_enabled(), "days": config.TARGET_KEY_DAYS,
+        "rescue": rescue_key() is not None,
         "targets": len(targets),
         "own": len([t for t in targets if t.id in own]),
         "shared": [t.name for t in targets if t.id not in own],

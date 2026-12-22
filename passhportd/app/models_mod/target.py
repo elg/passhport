@@ -27,10 +27,12 @@ class Target(db.Model):
     sessiondur = db.Column(db.Integer, index=True, unique=False, 
                                        default=60*config.DB_SESSIONS_TO) 
 
-    # Dedicated SSH key, changed after the sessions (views_mod/target/keys.py).
+    # Dedicated SSH key, changed regularly (views_mod/target/keys.py).
     # NULL: yes, like every target. keyerror: why the last change failed.
     changekey  = db.Column(db.Boolean, nullable=True)
     keyerror   = db.Column(db.String(300), nullable=True)
+    # Fingerprint of the server: the same one may have several names
+    hostkey    = db.Column(db.String(100), nullable=True)
 
     # This is true if the target has been deleted #TODO
     deleted    = db.Column(db.Boolean, unique=False, default=False)
@@ -154,8 +156,8 @@ class Target(db.Model):
         return self.changepwd
 
     def show_changekey(self):
-        """Return True if this target has its own SSH key, changed after the
-           sessions (when the option is enabled for PaSSHport)"""
+        """Return True if this target has its own SSH key, changed regularly
+           (when the option is enabled for PaSSHport)"""
         return self.changekey is not False
 
 

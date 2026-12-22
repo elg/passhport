@@ -8,7 +8,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Added
 
-- **One SSH key per target**, replaced at the end of each interactive session: a stolen key of the bastion no longer opens every target. The previous key is only removed once the new one is tested. Nothing is changed before the creation of a rescue key, shown once, to save offline ([guide](docs/installation-and-configuration/target-keys.rst)).
+- **One SSH key per target**, replaced every 30 days (`TARGET_KEY_DAYS`) at the end of a session: a stolen key of the bastion no longer opens every target. The previous key is only removed once the new one is tested, and kept in the database for the targets restored from a snapshot. Nothing is changed before the creation of a rescue key, shown once, to save offline ([guide](docs/installation-and-configuration/target-keys.rst)).
 - **Grace time of the security keys** (`[MFA] FIDO2_GRACE_MINUTES`, off by default): after a login with their security key, the classic SSH keys of a `fido2` user are accepted from the same address for this delay ([guide](docs/installation-and-configuration/mfa.rst)).
 - **New home page in passhweb:** activity of the bastion for the superadmins (connections, most used targets, most active users, list of the superadmins, accesses about to end, unused accounts); accesses and last connections for the others.
 - **Guides in passhweb:** commands ready to copy for Windows, Linux and macOS (connect, SSH configuration, scp, rsync, change a key, second key, security key), with the servers of the user.

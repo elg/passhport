@@ -10,6 +10,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 
 import config
+from app import db
 from app.models_mod.target import Target
 from app.models_mod.targetkey import Targetkey
 from app.views_mod.target import keys
@@ -34,6 +35,8 @@ class Server(object):
     def __init__(self, path):
         self.path, self.calls, self.down = path, [], False
         self.refuse_new = self.wrong_key = False
+        self.hosts, self.asked = {}, []
+        self.hostkey = keys.new_keypair()[1]
         self.break_removal = False
 
     def file(self, login="root"):
@@ -47,6 +50,11 @@ class Server(object):
         return self.file(login).read_text().splitlines()
 
     def run(self, args, input=b"", **kw):
+        if args[0] in ("ssh-keygen", "ssh-keyscan"):
+            host = args[2] if args[0] == "ssh-keygen" else args[-1]
+            self.asked.append((args[0], host))
+            line = self.hosts.get(args[0], {}).get(host, "")
+            return subprocess.CompletedProcess(args, 0, line.encode(), b"")
         assert args[0] == "ssh" and "BatchMode=yes" in args
         command = args[-1]
         login = args[args.index("-l") + 1]
@@ -77,7 +85,9 @@ class Server(object):
         accepted = "SHA256:other" if self.wrong_key and "cat" not in command \
                    else keys.fingerprint(blob)
         return subprocess.CompletedProcess(
-            args, p.returncode, p.stdout, ("debug1: Server accepts key: "
+            args, p.returncode, p.stdout, (
+            "debug1: Server host key: ssh-ed25519 " + keys.fingerprint(
+                self.hostkey.split()[1]) + "\r\ndebug1: Server accepts key: "
             + used + " ED25519 " + accepted + " explicit\r\n").encode())
 
 
@@ -95,6 +105,7 @@ def bastion(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "RESCUE_KEY_FILE", str(ssh / "rescue.pub"))
     monkeypatch.setattr(config, "TARGET_KEY_DIR", str(tmp_path / "keys"))
     monkeypatch.setattr(config, "TARGET_KEY_ROTATION", True)
+    monkeypatch.setattr(config, "TARGET_KEY_DAYS", 0) # at each session
     return public, rescue
 
 
@@ -149,9 +160,10 @@ def test_first_session(client, server, bastion):
     assert paths[0] == "-i" and public_of(paths[1]) == active().publickey
 
 
-def test_next_sessions(client, server, bastion):
+def test_next_sessions(client, server, bastion, monkeypatch):
     create(client)
     seen = set()
+    monkeypatch.setattr(keys, "OLD_KEPT", 3)
     for _ in range(5):
         assert rotate(client) == "Key changed"
         seen.add(active().publickey)
@@ -160,6 +172,7 @@ def test_next_sessions(client, server, bastion):
         assert len(server.lines()) == 4
     assert len(seen) == 5
     # the last ones are kept, for a target restored from a snapshot
+    assert options(client).count("-i") == 1 + keys.OLD_OFFERED + 1
     assert Targetkey.query.count() == 1 + keys.OLD_KEPT
     assert len([f for f in os.listdir(config.TARGET_KEY_DIR)
                 if "." not in f]) == 1 + keys.OLD_KEPT
@@ -310,7 +323,7 @@ def test_state_and_deletion(client, server):
     create(client, "db", hostname="db.lan")
     rotate(client)
     d = client.get("/api/targetkeys").json
-    assert d == {"enabled": True, "rescue": True, "targets": 2, "own": 1,
+    assert d == {"enabled": True, "days": 0, "rescue": True, "targets": 2, "own": 1,
                  "shared": ["db"], "errors": []}
     client.get("/target/delete/web")
     assert Targetkey.query.count() == 0
@@ -327,3 +340,108 @@ def test_edit(client, server):
         True, "True")
     client.post("/target/edit", data=dict(data, name="web")) # older client
     assert rotate(client) == "Key unchanged"
+
+
+def test_once_a_month(client, server, monkeypatch):
+    from datetime import datetime, timedelta
+    monkeypatch.setattr(config, "TARGET_KEY_DAYS", 30)
+    create(client)
+    assert rotate(client) == "Key changed" # the first one at once
+    first = active().publickey
+    assert "less than 30 days" in rotate(client)
+    active().created_at = datetime.now() - timedelta(days=31)
+    db.session.commit()
+    assert rotate(client) == "Key changed" and active().publickey != first
+
+
+def known(server, name, tool="ssh-keygen", hostkey=None):
+    server.hosts.setdefault(tool, {})[name] = "# comment\n" + name + " " + (
+        hostkey or server.hostkey) + "\n"
+
+
+def test_same_server_with_another_name(client, server, bastion):
+    """Known by ssh: the key of the bastion waits for the other target"""
+    create(client)
+    create(client, "alias", hostname="192.0.2.5")
+    known(server, "192.0.2.5")
+    assert rotate(client) == "Key changed"
+    assert bastion[0] in "\n".join(server.lines())
+    assert rotate(client, "alias") == "Key changed"
+    assert bastion[0] not in "\n".join(server.lines())
+    # both still open it
+    for name in ("web", "alias"):
+        assert public_of(options(client, name).split()[1]) == \
+               active(name).publickey
+        assert rotate(client, name) == "Key changed"
+
+
+def test_target_created_after_the_removal(client, server, bastion):
+    """New name for a server which refuses the key of the bastion already"""
+    create(client)
+    rotate(client)
+    assert bastion[0] not in "\n".join(server.lines())
+    create(client, "alias", hostname="192.0.2.5")
+    known(server, "192.0.2.5", "ssh-keyscan")
+    # opened with the key of the other target, until it has its own
+    assert public_of(options(client, "alias").split()[1]) == \
+           active().publickey
+    assert rotate(client, "alias") == "Key changed"
+    text = "\n".join(server.lines())
+    assert active("alias").publickey in text and active().publickey in text
+    assert active("alias").publickey != active().publickey
+
+
+def test_other_servers_and_accounts(client, server):
+    create(client)
+    rotate(client)
+    server.asked.clear()
+    create(client, "bob", login="bob", hostname="192.0.2.6")
+    assert options(client, "bob") == "" and server.asked == [] # no scan
+    create(client, "other", hostname="192.0.2.7")
+    known(server, "192.0.2.7", "ssh-keyscan", keys.new_keypair()[1])
+    assert options(client, "other") == ""
+
+
+def restore(client, key, name="web"):
+    r = client.post("/api/targetkeys/" + name, data={"key": key})
+    return r.status_code, r.data.decode()
+
+
+def test_old_snapshot(client, server, bastion):
+    create(client)
+    snapshots = []
+    for _ in range(5):
+        rotate(client)
+        snapshots.append((server.file().read_text(), active().publickey))
+    server.set(snapshots[0][0])
+    # too old to be offered by itself
+    assert "can't connect" in rotate(client)
+    code, text = restore(client, "find")
+    assert code == 200 and "works" in text
+    assert active().publickey == snapshots[0][1]
+    assert rotate(client) == "Key changed"
+    # before the first change: only the key of the bastion
+    server.set(bastion[0] + "\n")
+    assert "key of the bastion works" in restore(client, "find")[1]
+    assert active() is None and rotate(client) == "Key changed"
+    # nothing works
+    server.set("ssh-ed25519 AAAA x\n")
+    before = active().id
+    assert restore(client, "find")[0] == 417 and active().id == before
+
+
+def test_choose_a_key(client, server):
+    create(client)
+    create(client, "db", hostname="db.lan")
+    for _ in range(3):
+        rotate(client)
+    listed = json.loads(client.get("/api/targetkeys/web").data)
+    assert [k["status"] for k in listed] == ["active", "old", "old"]
+    assert listed[0]["fingerprint"].startswith("SHA256:")
+    assert set(listed[0]) == {"id", "status", "created", "fingerprint"}
+    assert restore(client, str(listed[2]["id"]))[0] == 200
+    assert active().id == listed[2]["id"]
+    # the key of another target, or nothing
+    assert restore(client, str(listed[0]["id"]), "db")[0] == 417
+    assert restore(client, "")[0] == 417
+    assert restore(client, "find", "nothing")[0] == 417

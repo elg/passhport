@@ -6,8 +6,8 @@
 #          which already have it)
 #     -s   only say if there is a rescue key (exit status 0: yes, 1: no)
 #
-# PaSSHport gives each target its own SSH key and changes it after the
-# sessions. The public part of the rescue key stays on every target. Its
+# PaSSHport gives each target its own SSH key and changes it every
+# month. The public part of the rescue key stays on every target. Its
 # private part is shown ONCE, here, and is not kept on the bastion: it is the
 # only way to the targets if the database of PaSSHport is lost, or restored
 # from a backup older than the last key changes. Run as root.
@@ -67,4 +67,4 @@ done
 install -o passhport -g passhport -m 644 "${WORK}/rescue.pub" "${PUBLIC}"
 clear 2>/dev/null || true
 echo "Rescue key registered. Clear the scrollback of your terminal too."
-echo "Each target gets its own key at the end of its next session."
+echo "Each target gets its own key at the end of its next session, then every month."

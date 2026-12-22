@@ -341,6 +341,8 @@ def target_edit():
 
     if new_hostname:
         to_update.update({"hostname": new_hostname})
+        # Maybe another server: its fingerprint is read again
+        to_update.update({"hostkey": None})
 
     if new_name:
         if name != new_name:
