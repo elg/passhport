@@ -43,8 +43,9 @@ def get(path):
     return None
 
 
-def post(path, data, author = None):
-    """Send the POST request to the server and print a result"""
+def post(path, data, author = None, errors = False):
+    """Send the POST request to the server and print a result. None if it is
+       refused, or the message of passhportd if errors is True."""
     url = config.url_passhportd + path
     app.logger.info("Connection to passhportd: " + url)
 
@@ -71,6 +72,8 @@ def post(path, data, author = None):
             return r.text
         else:
             app.logger.error(r.text)
+            if errors:
+                return r.text
 
     return None
 
