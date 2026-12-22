@@ -1,7 +1,7 @@
 """add the dedicated SSH keys of the targets
 
 Revision ID: d7b3f9e2a5c8
-Revises: c4e8a1d6b9f2
+Revises: a9d4f7b2c6e3
 Create Date: 2026-12-22 16:00:00.000000
 """
 from alembic import op
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = 'd7b3f9e2a5c8'
-down_revision = 'c4e8a1d6b9f2'
+down_revision = 'a9d4f7b2c6e3'
 branch_labels = None
 depends_on = None
 
