@@ -656,8 +656,29 @@ def adelelement(element, name):
     if not is_superadmin():
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
-    result = rf.get(element + "/delete/" + name)
-    return result
+    if element not in ("user", "target", "usergroup", "targetgroup"):
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    result = rf.get(element + "/delete/" + quote(name, safe=""), errors=True)
+    ok = str(result).startswith("OK")
+    return result or "ERROR: passhportd doesn't answer", 200 if ok else 400, \
+           {"content-type": "text/plain; charset=utf-8"}
+
+
+@app.route('/ajax/deletable/<element>/<name>')
+@login_required
+def adeletable(element, name):
+    """What the deletion of this element detaches, for the confirmation"""
+    if not is_superadmin() or \
+       element not in ("user", "target", "usergroup", "targetgroup"):
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    try:
+        attached = json.loads(rf.get("api/" + element + "/attached/" +
+                                     quote(name, safe="")))
+    except (TypeError, ValueError):
+        attached = []
+    return Response(json.dumps(attached), content_type="application/json")
 
 
 @app.route('/ajax/attached/<element>/<attached>/<eltname>')

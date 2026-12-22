@@ -18,6 +18,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Security
 
+- **A new user could get the accesses of a deleted one** (SQLite, 3.0.0 is affected): the deletion left links behind, and SQLite gives the id of the last deleted row to the next one. Same for targets and groups. The update removes the links left by the old deletions; check the accesses of the users created just after a deletion.
 - **Superadmin rights:** each change is written in the log of passhportd and notified.
 - **passhweb: wrong passwords are limited:** 10 failures by login and address, then 15 minutes of wait.
 - **passhweb: a user can't replace their own SSH key any more.** The field was disabled, but the request was accepted: the password of passhweb was enough to open SSH.
@@ -28,6 +29,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Fixed
 
+- **Deletion of a user, a target or a group attached to something:** it was refused with PostgreSQL (error 500 in passhweb, without any message). All its links are now removed with it, the attached objects are kept. passhweb first shows what is attached, and gives the reason of a refusal.
 - **passhweb without the database module** no longer shows its texts and its empty list on the home page.
 
 ## [4.0.1] - 2026-12-22

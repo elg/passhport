@@ -646,45 +646,18 @@ def user_delete(name):
         if res != "OK":
             warning = warning + "\n" + res
 
-    # Delete the additional keys (the bulk delete below skips ORM cascades)
-    for extrakey in list(query.extrakeys):
-        db.session.delete(extrakey)
-    mfa.delete_user_data(query.id)
-    # Its API tokens (SQLite reuses the id of the last deleted row)
-    apitoken.Apitoken.query.filter_by(user_id=query.id).delete()
-
-    # Delete the user from the associated targets
-    user_data = user.User.query.filter_by(name=name).first()
- 
-    target_list = user_data.direct_targets()
-    for each_target in target_list:
-        each_target.rmuser(user_data)
-
-    # Delete the user form the associated usergroups
-    usergroup_list = user_data.direct_usergroups()
-    for each_usergroup in usergroup_list:
-        each_usergroup.rmuser(user_data)
-
-    # Delete the user form the associated targetgroups
-    targetgroup_list = user_data.direct_targetgroups()
-    for each_targetgroup in targetgroup_list:
-        each_targetgroup.rmuser(user_data)
-
-    # Delete the log entries
-    for lentry in user_data.logentries:
-        lentry.user.remove(lentry.user[0])
-	
-    # Finally delet the user from the db
-    db.session.query(
-        user.User).filter(
-        user.User.name == name).delete()
-
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + str(e), 409)
+    # Accesses, groups, additional keys, MFA, API tokens...
+    res = utils.delete_with_links(query)
+    if res is not True:
+        return res
 
     return utils.response('OK: "' + name + '" -> deleted' + warning, 200)
+
+
+@app.route("/api/user/attached/<name>")
+def user_attached(name):
+    """What the deletion of this user detaches"""
+    return utils.attached_response(utils.get_user(name))
 
 
 @app.route("/user/lastlog/<name>")
