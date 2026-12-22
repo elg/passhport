@@ -4,7 +4,7 @@ Left by the deletions with SQLite, which gives the id of the last deleted row
 to the next one: a new user could get the accesses of a deleted one.
 
 Revision ID: c4e8a1d6b9f2
-Revises: a9d4f7b2c6e3
+Revises: e7a1c4b9d2f6
 Create Date: 2026-12-22 14:00:00.000000
 """
 from alembic import op
@@ -12,7 +12,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = 'c4e8a1d6b9f2'
-down_revision = 'a9d4f7b2c6e3'
+down_revision = 'e7a1c4b9d2f6'
 branch_labels = None
 depends_on = None
 
