@@ -131,10 +131,14 @@ class SelfKey(object):
                 break
 
     def added(self, message):
-        note = message.partition("\n")[2] # disabled classic key (fido2)
-        self.out("\nOK, your new key is added." +
-                 ("\n" + note if note else "") +
-                 "\n\nLog in with it once (-i: the file of the new key):\n\n" +
+        first = "Log in with it once (-i: the file of the new key):\n\n"
+        if message.partition("\n")[2]: # classic key of a fido2 user
+            first = "Your account needs a security key. Log in with the " + \
+                    "security key first:\n\n  ssh " + self.mfa.address + \
+                    "\n\nThen the new key works too, for " + \
+                    str(self.mfa.fido2_grace) + " minutes, from the same " + \
+                    "IP address:\n\n"
+        self.out("\nOK, your new key is added.\n\n" + first +
                  "  ssh -o IdentitiesOnly=yes -i " + KEY_FILE + " " +
                  self.mfa.address +
                  "\n\nThen, if you want to remove a key:\n\n  " +

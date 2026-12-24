@@ -111,6 +111,16 @@ def test_second_factor_accepted():
     assert result[0] and "ed25519-sk -O verify-required" in text
 
 
+def test_classic_key_of_a_security_key_user():
+    """It only works during the grace time: say how to open it"""
+    result, text, _, _ = run("add-key", "fido2", KEY, fido2_grace_minutes=60,
+        answers={"user/selfkey/add": (200, "OK: added\nThis user logs in")})
+    assert result[0] and "security key first:\n\n  ssh -p 2222" in text
+    assert "for 60 minutes" in text and "Log in with it once" not in text
+    result, text, _, _ = run("add-key", "fido2", KEY, fido2_grace_minutes=60)
+    assert result[0] and "Log in with it once" in text
+
+
 def test_remove():
     result, text, api, _ = run("rm-key", inputs=["1"])
     assert result == mfa.ACCEPTED
