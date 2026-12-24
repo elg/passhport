@@ -107,6 +107,17 @@ def test_second_factor(client, key, monkeypatch):
     assert post(client, "add", sshkey=key())[0] == 200
 
 
+@pytest.mark.parametrize("method", ["none", "totp"])
+def test_classic_key_is_not_disabled_for_the_other_users(client, key, method):
+    create(client, "alice", key())
+    set_method(method)
+    u = User.query.filter_by(name="alice").first()
+    mfa.new_session(u, (FIELDS["ssh_connection"], "192.0.2.10", 42, "n1"))
+    db.session.commit()
+    status, text = post(client, "add", sshkey=key())
+    assert status == 200 and "security key" not in text
+
+
 def test_security_key_users(client, key, monkeypatch, authorized_keys):
     create(client, "alice", security_key())
     set_method("fido2")

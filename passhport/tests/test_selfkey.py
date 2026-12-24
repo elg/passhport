@@ -121,6 +121,14 @@ def test_classic_key_of_a_security_key_user():
     assert result[0] and "Log in with it once" in text
 
 
+@pytest.mark.parametrize("method", ["none", "totp"])
+def test_no_grace_message_for_the_other_users(method):
+    result, text, _, _ = run("add-key", method, KEY, ["123456"],
+        fido2_grace_minutes=60, answers={"mfa/totp/verify": (200, "OK")})
+    assert result[0] and "Log in with it once" in text
+    assert "security key" not in text
+
+
 def test_remove():
     result, text, api, _ = run("rm-key", inputs=["1"])
     assert result == mfa.ACCEPTED
