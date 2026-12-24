@@ -388,7 +388,7 @@ then
     then
         echo
         explain "NEW - The users change their SSH key themselves: 'ssh -t passhport@bastion add-key', then"
-        explain "'rm-key' for the old one. Their second factor is asked if they have one, and you get a mail."
+        explain "'rm-key' for the old one. Their second factor is asked as for a login, and you get a mail."
         new_setting "${INI}" SSHKEYS SSH_KEY_SELF_SERVICE True False \
             "SSH keys: the users change their key themselves (add-key, rm-key)"
     else

@@ -93,8 +93,9 @@ def test_second_factor(command):
         assert not {"user/selfkey/add", "user/selfkey/remove"} & \
                set(api.paths())
         return result[1]
-    # The grace times are not enough: the thief may be on the same network
-    assert "security key" in refused(method="fido2", origin=mfa.GRACE_KEY)
+    # Classic key of a security key user, grace time over
+    assert "security key" in refused(method="fido2", origin=mfa.GRACE_KEY,
+                                     answers={"mfa/grace/check": (403, "NO")})
     assert "ssh -t" in refused(method="totp", isatty=False,
                                answers={"mfa/grace/check": (200, "OK")})
     refused(method="totp", inputs=["1", "2", "3"])
@@ -109,14 +110,19 @@ def test_second_factor_accepted():
     assert run("rm-key", "totp", "", ["123456", "1"], answers=ok)[0][0]
     result, text, _, _ = run("add-key", "fido2", KEY)
     assert result[0] and "ed25519-sk -O verify-required" in text
+    # The grace time is enough, as for a login
+    grace = {"mfa/grace/check": (200, "OK")}
+    for command in ("add-key", "rm-key"):
+        assert run(command, "fido2", KEY, ["1"], origin=mfa.GRACE_KEY,
+                   answers=grace)[0][0]
 
 
 def test_classic_key_of_a_security_key_user():
-    """It only works during the grace time: say how to open it"""
+    """It only works during the grace time: say it"""
     result, text, _, _ = run("add-key", "fido2", KEY, fido2_grace_minutes=60,
         answers={"user/selfkey/add": (200, "OK: added\nThis user logs in")})
-    assert result[0] and "security key first:\n\n  ssh -p 2222" in text
-    assert "for 60 minutes" in text and "Log in with it once" not in text
+    assert result[0] and "during the 60 minutes after a login" in text
+    assert "Log in with it once" not in text
     result, text, _, _ = run("add-key", "fido2", KEY, fido2_grace_minutes=60)
     assert result[0] and "Log in with it once" in text
 

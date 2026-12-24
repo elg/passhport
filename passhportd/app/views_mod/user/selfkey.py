@@ -72,7 +72,15 @@ def user_selfkey_add():
        config.FIDO2_GRACE_MINUTES <= 0:
         return utils.response("ERROR: your account needs a security key " +
                               "(sk-...), this one would never work", 417)
-    return add_sshkey(u, sshkey, new=True)
+    name, res = u.name, add_sshkey(u, sshkey, new=True)
+    if res[1] == 200 and not utils.sshkey_is_sk(sshkey):
+        # Grace time already open (fido2 user): this key can use it now
+        try:
+            with utils.authorized_keys_lock():
+                mfa.write_grace_keys(name)
+        except IOError:
+            return utils.file_error()
+    return res
 
 
 @app.route("/user/selfkey/remove", methods=["POST"])

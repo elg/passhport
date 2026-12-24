@@ -126,6 +126,14 @@ def test_security_key_users(client, key, monkeypatch, authorized_keys):
     monkeypatch.setattr(config, "FIDO2_GRACE_MINUTES", 60)
     classic, first = key(), names(client)[0][0]
     assert "disabled" in post(client, "add", sshkey=classic)[1]
+    assert 'expiry-time="20000101"' in authorized_keys().splitlines()[-1]
+    # Grace time already open: a new classic key works at once
+    u = User.query.filter_by(name="alice").first()
+    mfa.new_session(u, (FIELDS["ssh_connection"], "192.0.2.10", 42, "n1"))
+    db.session.commit()
+    assert post(client, "add", sshkey=key())[0] == 200
+    assert 'from="192.0.2.10",expiry-time="20' in authorized_keys()
+    assert 'expiry-time="20000101"' not in authorized_keys()
     # A classic key doesn't replace the security key
     assert post(client, "remove", sshkeyhash=first)[0] == 417
     spare = security_key()

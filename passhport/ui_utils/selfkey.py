@@ -66,19 +66,14 @@ class SelfKey(object):
             return mfa.refused("cancelled, nothing changed.")
 
     def prove(self, command):
-        """The second factor, now: a stolen SSH key must not be enough to add
-           another one. The grace times are not accepted."""
+        """The second factor, as for a login: a stolen SSH key alone must not
+           be enough to add another one"""
         status = self.mfa.status()
         if status is None:
             return mfa.refused("MFA status unavailable, connection refused")
         self.method = status["method"]
         if self.method == "none":
             return mfa.ACCEPTED
-        if self.method == "fido2" and self.mfa.origin == mfa.GRACE_KEY:
-            return mfa.refused("use your security key for this: " +
-                               "ssh -t -o IdentitiesOnly=yes " +
-                               "-i ~/.ssh/id_ed25519_sk " + self.mfa.address +
-                               " " + command)
         if self.method == "choice" or (self.method == "totp" and
                                        status.get("state") != "enrolled"):
             return mfa.refused("choose your second factor first: ssh " +
@@ -133,11 +128,10 @@ class SelfKey(object):
     def added(self, message):
         first = "Log in with it once (-i: the file of the new key):\n\n"
         if message.partition("\n")[2]: # classic key of a fido2 user
-            first = "Your account needs a security key. Log in with the " + \
-                    "security key first:\n\n  ssh " + self.mfa.address + \
-                    "\n\nThen the new key works too, for " + \
-                    str(self.mfa.fido2_grace) + " minutes, from the same " + \
-                    "IP address:\n\n"
+            first = "It works during the " + str(self.mfa.fido2_grace) + \
+                    " minutes after a login with your security key, from " + \
+                    "the same IP\naddress. Try it now (-i: the file of the " + \
+                    "new key):\n\n"
         self.out("\nOK, your new key is added.\n\n" + first +
                  "  ssh -o IdentitiesOnly=yes -i " + KEY_FILE + " " +
                  self.mfa.address +
