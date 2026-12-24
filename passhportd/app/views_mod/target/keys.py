@@ -7,6 +7,9 @@ a real connection with it, then removes the key of the bastion. Later, the
 end of a session replaces the dedicated key the same way when it is too old. A
 key is never removed before the next one is tested.
 
+The end of a session also checks that the target accepts this key: if it went
+back to a previous one, it gets a new key at once and the admins are notified.
+
 The previous keys are kept in the database: a target restored from a snapshot
 only accepts the key of that time.
 
@@ -38,6 +41,7 @@ import config
 from app import app, db
 from app.models_mod.target import Target
 from app.models_mod.targetkey import Setting, Targetkey
+from app.models_mod.user import User
 from .. import utilities as utils
 
 SETTING = "target_key_rotation"
@@ -373,18 +377,39 @@ def rotate(t):
         raise RotationError("the new key works, but the old one can't be removed")
 
 
-def rotate_if_needed(t):
-    """End of a session. Return what was done, as text."""
+def key_name(t, used):
+    """What to call this key (fingerprint) in a notification"""
+    for k in target_keys(t):
+        if fingerprint(k.publickey.split()[1]) == used:
+            return "the one of " + k.created_at.strftime("%Y-%m-%d %H:%M")
+    if used in [fingerprint(b) for b in bastion_blobs()]:
+        return "the one of the bastion"
+    return used
+
+
+def notify_old_key(t, name, username, old, error):
+    """The target went back to a previous key: tell the admins who used it"""
+    who = username if User.query.filter_by(name=username).first() else "A user"
+    app.logger.warning("TARGETKEY old key target=" + name + " user=" + who +
+                       " key: " + old)
+    utils.notif(
+        who + " connected to " + name + " (" + t.show_login() + "@" +
+        t.hostname + ") with an old SSH key: " + old + ".\n\n"
+        "The target was probably restored from a snapshot, or a tool "
+        "(Ansible, Puppet...) wrote its authorized_keys.\n\n" +
+        ("The old key could not be replaced: " + error + ". PaSSHport tries "
+         "again at the end of the next session." if error else
+         "PaSSHport replaced this key, there is nothing to do."),
+        "[PaSSHport] old SSH key used on " + name)
+
+
+def rotate_if_needed(t, username=""):
+    """End of a session of this user. Return what was done, as text."""
     if t.show_targettype() != "ssh" or not t.show_changekey() or \
        "$" in t.show_login() or not rotation_enabled():
         return "Key unchanged"
     if rescue_key() is None:
         return "Key unchanged: no rescue key"
-    key = active_key(t)
-    if key and not t.keyerror and key.created_at > \
-       datetime.now() - timedelta(days=config.TARGET_KEY_DAYS):
-        return "Key unchanged: less than " + str(config.TARGET_KEY_DAYS) + \
-               " days old"
 
     os.makedirs(config.TARGET_KEY_DIR, mode=0o700, exist_ok=True)
     with open(os.path.join(config.TARGET_KEY_DIR, str(t.id) + ".lock"),
@@ -400,6 +425,21 @@ def rotate_if_needed(t):
                 Targetkey.created_at > datetime.now() -
                 timedelta(minutes=5)).first():
             return "Key unchanged: already in progress"
+        # What another session just changed
+        db.session.rollback()
+        key, old = active_key(t), None
+        if key:
+            used = run(t, identity_options(t), "echo " + OK)[1]
+            if used not in (None, fingerprint(key.publickey.split()[1])):
+                old = key_name(t, used)
+            # A previous key chosen again by an admin is replaced too
+            if not old and not t.keyerror and \
+               key.id == max(k.id for k in target_keys(t)) and \
+               key.created_at > datetime.now() - \
+               timedelta(days=config.TARGET_KEY_DAYS):
+                return "Key unchanged: less than " + \
+                       str(config.TARGET_KEY_DAYS) + " days old"
+
         name = t.show_name()
         try:
             rotate(t)
@@ -410,7 +450,10 @@ def rotate_if_needed(t):
             t.keyerror = str(e)
             message = "Key unchanged: " + str(e)
             app.logger.error("TARGETKEY error target=" + name + " " + str(e))
+        error = t.keyerror
         res = utils.db_commit()
+        if old:
+            notify_old_key(t, name, username, old, error)
         return message if res is True else "Key: database error"
 
 
@@ -491,7 +534,8 @@ def api_target_keys(name):
 
 # API #########################################################################
 @app.route("/target/rotatekey/<name>")
-def target_rotatekey(name):
+@app.route("/target/rotatekey/<name>/<username>")
+def target_rotatekey(name, username=""):
     """Called at the end of the sessions, on the bastion only"""
     if not is_local():
         return utils.response("ERROR: on the bastion only", 403)
@@ -499,7 +543,7 @@ def target_rotatekey(name):
     if t is None:
         return utils.response('ERROR: No target with the name "' + name +
                               '" in the database.', 417)
-    return utils.response(rotate_if_needed(t), 200)
+    return utils.response(rotate_if_needed(t, username), 200)
 
 
 @app.route("/api/targetkeys", methods=["GET", "POST"])

@@ -13,13 +13,14 @@ PORT="$4"
 LOGIN="$5"
 HOST="$6"
 CONTROLPATH="$7"
+USERNAME="$8"
 PASSHHOMEDIR="/home/passhport"
 PUBLIC="${PASSHHOMEDIR}/.ssh/id_ed25519.pub"
 
 change_key() {
     "${PASSHHOMEDIR}/passhport-run-env/bin/python3" \
         "${PASSHHOMEDIR}/passhport/tools/bin/passhportd-call" \
-        --url "${URL}" --cert "${CERT}" "target/rotatekey/${TARGETNAME}"
+        --url "${URL}" --cert "${CERT}" "target/rotatekey/${TARGETNAME}/${USERNAME}"
 }
 
 # Only through the connection of the user: never a new one

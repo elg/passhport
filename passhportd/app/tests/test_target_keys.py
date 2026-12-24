@@ -192,6 +192,71 @@ def test_target_restored_from_a_snapshot(client, server, bastion):
     assert bastion[0] not in "\n".join(server.lines())
 
 
+@pytest.fixture
+def mails(monkeypatch):
+    sent = []
+    monkeypatch.setattr(keys.utils, "notif",
+                        lambda msg, subject: sent.append((subject, msg)))
+    return sent
+
+
+def test_old_key_used(client, server, bastion, mails, monkeypatch):
+    """Snapshot: a new key at once, even before 30 days, and a mail"""
+    monkeypatch.setattr(config, "TARGET_KEY_DAYS", 30)
+    client.post("/user/create", data={
+        "name": "alice@example.org", "comment": "",
+        "sshkey": keys.new_keypair()[1]})
+    create(client)
+    url = "/target/rotatekey/web/alice@example.org"
+    end = lambda: client.get(url, environ_base=LOCAL).data.decode()
+    assert end() == "Key changed" and mails == [] # first key: normal
+    snapshot, first = server.file().read_text(), active().created_at
+    assert "less than 30 days" in end()
+    active().created_at = first.replace(year=first.year - 1)
+    db.session.commit()
+    assert end() == "Key changed" and mails == [] # monthly change: normal
+
+    server.set(snapshot)
+    before = active().publickey
+    assert end() == "Key changed" and active().publickey != before
+    assert len(server.lines()) == 4 and \
+           snapshot.splitlines()[2] not in server.lines()
+    subject, text = mails.pop()
+    assert subject == "[PaSSHport] old SSH key used on web"
+    assert text.startswith("alice@example.org connected to web (root@web.lan) "
+                           "with an old SSH key: the one of " +
+                           str(first.year - 1))
+    assert "nothing to do" in text
+    assert "less than 30 days" in end() and mails == []
+
+    # Installed again, and the change fails: said in the mail
+    server.set(bastion[0] + "\n")
+    server.break_removal = True
+    assert "can't be removed" in rotate(client)
+    text = mails.pop()[1]
+    assert text.startswith("A user") and "the one of the bastion" in text
+    assert "could not be replaced: the new key works, but" in text
+
+    # Target down after a reboot: neither a mail nor an error
+    server.break_removal = False
+    assert rotate(client) == "Key changed" and mails == []
+    server.down = True
+    assert "less than 30 days" in rotate(client) and mails == []
+    assert "failed" not in show(client)["SSH key"]
+
+
+def test_previous_key_chosen_by_an_admin(client, server, mails, monkeypatch):
+    """Replaced at the next session, without mail: the admin knows"""
+    create(client)
+    rotate(client)
+    snapshot, old = server.file().read_text(), str(active().id)
+    rotate(client)
+    monkeypatch.setattr(config, "TARGET_KEY_DAYS", 30)
+    server.set(snapshot)
+    assert restore(client, old)[0] == 200
+    assert rotate(client) == "Key changed" and mails == []
+
+
 def test_nothing_without_the_rescue_key(client, server):
     create(client)
     before = server.lines()
@@ -300,6 +365,7 @@ def test_own_identity_of_the_admin_comes_after(client, server):
     # reached with the key of the admin: here the one of the bastion
     t.sshoptions = "-i " + os.path.join(keys.ssh_dir(), "id_ed25519"
                                         ).replace("\\", "/")
+    db.session.commit()
     assert rotate(client) == "Key changed"
     assert len([o for o in keys.identity_options(t) if o == "-i"]) == 1
 

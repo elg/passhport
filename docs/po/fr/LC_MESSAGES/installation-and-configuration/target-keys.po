@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PaSSHport 4.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 12:07+0100\n"
+"POT-Creation-Date: 2026-12-24 11:18+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: fr <LL@li.org>\n"
@@ -134,21 +134,26 @@ msgstr "Une cible restaurée depuis un snapshot"
 #: ../../installation-and-configuration/target-keys.rst:52
 msgid ""
 "It only accepts the key it had at that time. PaSSHport keeps the last 24 "
-"keys of each target, and tries the last two by itself. For an older "
-"snapshot, open the page of the target in passhweb: **Find the key which "
-"works** tries them all, or choose one by its date."
+"keys of each target, and tries the last two by itself. At the end of the "
+"session, it gives the target a new key at once and sends a mail to the "
+"admins (``[NOTIFICATIONS]`` of ``passhportd.ini``): who connected, where, "
+"with which key. For an older snapshot, open the page of the target in "
+"passhweb: **Find the key which works** tries them all, or choose one by "
+"its date."
 msgstr ""
 "Elle n'accepte que la clé qu'elle avait à ce moment-là. PaSSHport garde "
-"les 24 dernières clés de chaque cible, et essaie les deux dernières de "
-"lui-même. Pour un snapshot plus ancien, ouvrez la page de la cible dans "
-"passhweb : **Find the key which works** les essaie toutes, ou choisissez-"
-"en une par sa date."
+"les 24 dernières clés de chaque cible, et essaie les deux dernières tout "
+"seul. À la fin de la session, il donne aussitôt une nouvelle clé à la "
+"cible et envoie un mail aux administrateurs (``[NOTIFICATIONS]`` de "
+"``passhportd.ini``) : qui s'est connecté, où, avec quelle clé. Pour un "
+"snapshot plus ancien, ouvrez la page de la cible dans passhweb : **Find "
+"the key which works** les essaie toutes, ou choisissez-en une par sa date."
 
-#: ../../installation-and-configuration/target-keys.rst:57
+#: ../../installation-and-configuration/target-keys.rst:58
 msgid "Settings"
 msgstr "Réglages"
 
-#: ../../installation-and-configuration/target-keys.rst:59
+#: ../../installation-and-configuration/target-keys.rst:60
 msgid ""
 "**How often:** ``TARGET_KEY_DAYS`` in the ``[TARGETKEYS]`` section of "
 "``passhportd.ini`` (default: 30 days, 0: at the end of each session)."
@@ -157,7 +162,7 @@ msgstr ""
 "``passhportd.ini`` (par défaut : 30 jours, 0 : à la fin de chaque "
 "session)."
 
-#: ../../installation-and-configuration/target-keys.rst:61
+#: ../../installation-and-configuration/target-keys.rst:62
 msgid ""
 "**For all the targets:** page *Administration* of passhweb, or "
 "``TARGET_KEY_ROTATION`` in the ``[TARGETKEYS]`` section of "
@@ -169,7 +174,7 @@ msgstr ""
 "``passhportd.ini`` (par défaut : ``True``). Option désactivée, les cibles "
 "gardent la clé qu'elles ont."
 
-#: ../../installation-and-configuration/target-keys.rst:64
+#: ../../installation-and-configuration/target-keys.rst:65
 msgid ""
 "**For one target:** *Change the SSH key regularly* on its page, or "
 "``passhport-admin target edit <name> --newchangekey=no``."
@@ -177,21 +182,23 @@ msgstr ""
 "**Pour une cible :** *Change the SSH key regularly* sur sa page, ou "
 "``passhport-admin target edit <name> --newchangekey=no``."
 
-#: ../../installation-and-configuration/target-keys.rst:68
+#: ../../installation-and-configuration/target-keys.rst:69
 msgid "Good to know"
 msgstr "Bon à savoir"
 
-#: ../../installation-and-configuration/target-keys.rst:70
+#: ../../installation-and-configuration/target-keys.rst:71
 msgid ""
 "**Ansible, Puppet...** If a tool writes ``authorized_keys``, it puts the "
-"key of the bastion back: PaSSHport uses it and replaces it again. Switch "
-"the option off for these targets if you want the tool to decide."
+"key of the bastion back: PaSSHport uses it, replaces it again and sends "
+"the same mail. Switch the option off for these targets if you want the "
+"tool to decide."
 msgstr ""
 "**Ansible, Puppet...** Si un outil écrit ``authorized_keys``, il remet la "
-"clé du bastion : PaSSHport l'utilise et la remplace à nouveau. Désactivez "
-"l'option pour ces cibles si vous voulez que l'outil décide."
+"clé du bastion : PaSSHport l'utilise, la remplace à nouveau et envoie le "
+"même mail. Désactivez l'option pour ces cibles si vous voulez que l'outil "
+"décide."
 
-#: ../../installation-and-configuration/target-keys.rst:73
+#: ../../installation-and-configuration/target-keys.rst:74
 msgid ""
 "**Network devices** without a usual ``~/.ssh/authorized_keys`` keep the "
 "key of the bastion."
@@ -199,7 +206,7 @@ msgstr ""
 "**Les équipements réseau** sans ``~/.ssh/authorized_keys`` habituel "
 "gardent la clé du bastion."
 
-#: ../../installation-and-configuration/target-keys.rst:74
+#: ../../installation-and-configuration/target-keys.rst:75
 msgid ""
 "**scp, rsync and direct commands** use the key of the target, but don't "
 "change it."
@@ -207,7 +214,7 @@ msgstr ""
 "**scp, rsync et les commandes directes** utilisent la clé de la cible, "
 "mais ne la changent pas."
 
-#: ../../installation-and-configuration/target-keys.rst:75
+#: ../../installation-and-configuration/target-keys.rst:76
 msgid ""
 "**Restrictions** of the replaced line (``from=\"...\"``) are copied, on "
 "the rescue key too."
@@ -215,7 +222,7 @@ msgstr ""
 "**Les restrictions** de la ligne remplacée (``from=\"...\"``) sont "
 "recopiées, y compris sur la clé de secours."
 
-#: ../../installation-and-configuration/target-keys.rst:76
+#: ../../installation-and-configuration/target-keys.rst:77
 msgid ""
 "**Same account, several targets**, even with different host names: "
 "PaSSHport recognises the server by its SSH fingerprint. The key of the "
@@ -227,7 +234,7 @@ msgstr ""
 "reste jusqu'à ce que chacune de ces cibles ait sa propre clé, et une cible"
 " créée plus tard est ouverte avec la clé de l'autre."
 
-#: ../../installation-and-configuration/target-keys.rst:79
+#: ../../installation-and-configuration/target-keys.rst:80
 msgid ""
 "**Another program uses the key of the bastion** on a target? Switch the "
 "option off for this target."
@@ -235,7 +242,7 @@ msgstr ""
 "**Un autre programme utilise la clé du bastion** sur une cible ? "
 "Désactivez l'option pour cette cible."
 
-#: ../../installation-and-configuration/target-keys.rst:80
+#: ../../installation-and-configuration/target-keys.rst:81
 msgid ""
 "**Several nodes:** they must share the database and the SALT. Copy "
 "``/home/passhport/.ssh/rescue.pub`` to the other nodes."

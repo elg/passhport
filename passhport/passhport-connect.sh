@@ -96,7 +96,7 @@ call_passhportd "target/changepassword/${TARGETNAME}"
 # own session before it returns ("&" is killed when the terminal closes)
 setsid --fork /bin/bash "${PASSHHOMEDIR}/passhport/passhport/passhport-targetkey.sh" \
     "${URL}" "${CERT}" "${TARGETNAME}" "${PORT}" "${LOGIN}" "${TARGET}" \
-    "${CONTROLPATH}" < /dev/null &> /dev/null
+    "${CONTROLPATH}" "${USERNAME}" < /dev/null &> /dev/null
 
 # Launch PaSSHport with the same user after the connection
 # If it's a direct connection, we don't connect again

@@ -50,7 +50,8 @@ A target restored from a snapshot
 ---------------------------------
 
 It only accepts the key it had at that time. PaSSHport keeps the last 24 keys of each target, and tries the
-last two by itself. For an older snapshot, open the page of the target in passhweb: **Find the key which
+last two by itself. At the end of the session, it gives the target a new key at once and sends a mail to the
+admins (``[NOTIFICATIONS]`` of ``passhportd.ini``): who connected, where, with which key. For an older snapshot, open the page of the target in passhweb: **Find the key which
 works** tries them all, or choose one by its date.
 
 Settings
@@ -68,7 +69,7 @@ Good to know
 ------------
 
 * **Ansible, Puppet...** If a tool writes ``authorized_keys``, it puts the key of the bastion back:
-  PaSSHport uses it and replaces it again. Switch the option off for these targets if you want
+  PaSSHport uses it, replaces it again and sends the same mail. Switch the option off for these targets if you want
   the tool to decide.
 * **Network devices** without a usual ``~/.ssh/authorized_keys`` keep the key of the bastion.
 * **scp, rsync and direct commands** use the key of the target, but don't change it.
