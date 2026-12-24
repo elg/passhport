@@ -7,8 +7,8 @@
 #   bash /home/passhport/passhport/tools/updates_scripts/update-latest.sh
 #
 #   update-latest.sh [-y] [-n] [-k]
-#     -y   no question: nothing is changed in the configuration, the summary
-#          lists what is left to do
+#     -y   no question: no new feature is enabled, the summary lists what is
+#          left to do
 #     -n   no backup (made by update-passhport.sh when it runs this script)
 #     -k   create the TOTP key file if missing
 #
@@ -354,9 +354,17 @@ then
 fi
 
 # --- targets: dedicated SSH keys and rescue key ------------------------------
+# The settings and their comments, with the default values: easy to find
+if ! grep -q '^[[:space:]]*\[TARGETKEYS\]' "${INI}"
+then
+    { echo; tr -d '\r' < "${CODE}/passhportd/passhportd.ini" | \
+        awk '/^\[/ { found = ($0 == "[TARGETKEYS]") } found'; } >> "${INI}"
+fi
+KEY_DAYS="$(ini_value TARGET_KEY_DAYS)"
+KEY_DAYS="replaced after ${KEY_DAYS:-30} days (TARGET_KEY_DAYS in ${INI})"
 if [ -s "${HOME_DIR:-/home/passhport}/.ssh/rescue.pub" ]
 then
-    DONE+=("targets: rescue key present, each target gets its own SSH key")
+    DONE+=("targets: rescue key present, each target gets its own SSH key, ${KEY_DAYS}")
 else
     if [ "${YES}" -ne 1 ]
     then
@@ -369,7 +377,7 @@ else
     if ask "Create the rescue key now (have your password manager ready)? [y/N]" n && \
        "${CODE}/tools/bin/passhport-rescue-key.sh" < /dev/tty
     then
-        DONE+=("targets: rescue key created. Each target gets its own SSH key at the end of its next session (passhweb, Administration, to stop it)")
+        DONE+=("targets: rescue key created. Each target gets its own SSH key at the end of its next session, ${KEY_DAYS}. To stop it: passhweb, Administration")
     else
         ADVICE+=("targets: they all share the key of the bastion. For one key per target, create the rescue key: ${SUDO}${CODE}/tools/bin/passhport-rescue-key.sh${AS_ROOT}")
     fi
