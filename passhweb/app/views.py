@@ -164,6 +164,16 @@ def can_open_terminal(target):
                "/" + quote(target, safe="")) == "True"
 
 
+def player():
+    """ Return true if the user has access to a "jcd" player"""
+    targetlist = rf.get("user/access/" + current_user.id)
+    if targetlist:
+        playerlist = [p for p in rf.safe_list(targetlist) if p[:3] == "jcd"]
+        if len(playerlist) > 0:
+            return playerlist
+    return False
+
+
 def is_allowed(target):
     """ Return true if the user has access to this target """
     result = rf.get("user/accessible_target/" + \
@@ -544,6 +554,7 @@ def index():
                             userid = current_user.id,
                             superadmin = superadmin,
                             managesomething = is_manager(),
+                            player = player(),
                             admin = admin,
                             data = data,
                             webssh = config.WEB_SSH,
@@ -611,6 +622,7 @@ def guides_admin():
                             userid = current_user.id,
                             superadmin = True,
                             managesomething = is_manager(),
+                            player = player(),
                             superadmins = data.get("superadmins", []),
                             keys = data.get("keys"),
                             phones = data.get("phones"),
@@ -631,6 +643,7 @@ def guides():
                             userid = current_user.id,
                             superadmin = is_superadmin(),
                             managesomething = is_manager(),
+                            player = player(),
                             data = data,
                             targets = targets,
                             target = target,
@@ -659,7 +672,8 @@ def listelement(element):
                            targetkeys = targetkeys,
                            connect = connect,
                            userid = current_user.id,
-                           managesomething = is_manager())
+                           managesomething = is_manager(),
+                           player = player())
 
 
 @app.route("/admin")
@@ -751,6 +765,7 @@ def edit_element(element, name):
                                manager = is_manager(element, name),
                                managesomething = is_manager(),
                                is_allowed = is_allowed(name),
+                               player = player(),
                                DBP = config.DBP,
                                webssh = config.WEB_SSH,
                                webfiles = config.WEB_FILES,
@@ -762,6 +777,7 @@ def edit_element(element, name):
                             userid = current_user.id, 
                             superadmin =  is_superadmin(),
                             form = form,
+                            player = player(),
                             webssh = config.WEB_SSH,
                             DBP = config.DBP)
 
@@ -971,16 +987,36 @@ def session_file(number, part):
                              "X-Content-Type-Options": "nosniff"})
 
 
+@app.route('/show/player/<name>', methods=['GET'])
+@login_required
+def show_player(name):
+    """Return a page to download a file from a player #jcd"""
+    #Check if the user can access this player
+    if name not in player():
+        return redirect('/')
+    return render_template('pages/player.html',
+                            pagename = name,
+                            userid = current_user.id,
+                            superadmin =  is_superadmin(),
+                            managesomething = is_manager(),
+                            is_allowed = is_allowed(name),
+                            player = player())
+
+
 def download_data():
     """Return (data for passhportd, None) or (None, refusal): the user can
-       access this target, and gave their second factor as for a terminal"""
+       access this target (and this player), and gave their second factor as
+       for a terminal"""
     text = {"content-type": "text/plain; charset=utf-8"}
     target = request.form["targetname"]
     data = {"filename": request.form["filename"], "target": target,
             "user": current_user.id, "ip": request.remote_addr}
+    if "player" in request.form:
+        data["player"] = request.form["player"]
     if not rf.get("user/accessible_target/" + quote(current_user.id, safe="")
                   + "/" + quote(target, safe="")) == "True" or \
-       not data["filename"]:
+       not data["filename"] or \
+       ("player" in data and data["player"] not in (player() or [])):
         return None, ("Not allowed", 403, text)
     # Without login (ANONYMOUS_ADMIN), nobody has a second factor
     if config.LDAP and not fresh_code():
@@ -1033,8 +1069,11 @@ def aprepdownload():
 def alistelement(element, name):
     if element == "targets" and config.WEB_SSH:
         elements = rf.get_targets_datatable(current_user.id)
-    elif name:
+    elif name and element != "player":
         elements = getattr(rf, "get_" + element +"_datatable")(name)
+    elif element == "player":
+        # need the username
+        elements = getattr(rf, "get_" + element +"_datatable")(current_user.id)
     else:
         elements = getattr(rf, "get_" + element +"_datatable")()
     return elements

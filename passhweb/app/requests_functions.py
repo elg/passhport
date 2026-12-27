@@ -312,6 +312,15 @@ def get_users_datatable():
                        data["comment"]] for data in get_dict("user") or []])
 
 
+def get_player_datatable(name=None):
+    """Return the list of the players accessible to the user "name" #jcd"""
+    r = get("user/access/" + name) if name else None
+    players = [p for p in escape(safe_list(r)) if p[:3] == "jcd"] if r else []
+    return datatable([[htmllink("/show/player/" + data["Name"], data["Name"]),
+                       data["Comment"]] for data in get_dict("target") or []
+                      if data["Name"] in players])
+
+
 def htmlconnect(name):
     """Buttons which open a terminal and the files in a new tab (name already
        escaped)"""

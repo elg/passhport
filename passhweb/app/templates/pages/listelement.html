@@ -6,7 +6,7 @@
 {% endblock %}
 
 {% block links %}
-    {{ links.sidebarlinks('/list/' + element, superadmin, managesomething) }}
+    {{ links.sidebarlinks('/list/' + element, superadmin, managesomething, player) }}
 {% endblock links %}
 
 
@@ -20,7 +20,7 @@
 
 <section class="content">
     <div class="container-fluid">
-            {% if superadmin %}
+            {% if superadmin and element != "player" %}
                 {% include "boxes/element_create.html" %}
             {% endif %}
             {% if targetkeys %}{% include "boxes/targetkeys.html" %}{% endif %}
